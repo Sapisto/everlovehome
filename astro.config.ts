@@ -18,7 +18,13 @@ export default defineConfig({
     // it fails to start with the Deno version Netlify's tooling downloads.
     devFeatures: { edgeFunctions: false, images: true, environmentVariables: false },
   }),
-  integrations: [sitemap()],
+  integrations: [
+    sitemap({
+      // Keep error pages out of the sitemap; give the home page top priority.
+      filter: (page) => !/\/404\/?$/.test(page),
+      serialize: (item) => ({ ...item, lastmod: new Date().toISOString(), priority: new URL(item.url).pathname === "/" ? 1 : 0.5 }),
+    }),
+  ],
   env: {
     schema: {
       RESEND_API_KEY: envField.string({ context: "server", access: "secret", optional: true }),

@@ -4,7 +4,15 @@ import Icon from "./Icon.astro";
 import { site } from "@/lib/site";
 
 const services = (await getCollection("services")).sort((a, b) => a.data.order - b.data.order);
-const relationships = ["Mother", "Father", "Spouse / Partner", "Grandparent", "Myself", "Other loved one"];
+// Values are sent as-is to the API and used in the emails, so keep them stable.
+const relationships = [
+  { value: "Mother", icon: "heart", hint: "Mom, stepmom or mother-in-law" },
+  { value: "Father", icon: "shield", hint: "Dad, stepdad or father-in-law" },
+  { value: "Spouse / Partner", icon: "users", hint: "Husband, wife or partner" },
+  { value: "Grandparent", icon: "sun", hint: "Grandmother or grandfather" },
+  { value: "Myself", icon: "home", hint: "I'm looking for care for me" },
+  { value: "Other loved one", icon: "sparkle", hint: "A relative, friend or neighbor" },
+] as const;
 ---
 
 <section class="section contact" id="contact">
@@ -55,13 +63,15 @@ const relationships = ["Mother", "Father", "Spouse / Partner", "Grandparent", "M
             <input type="email" name="email" autocomplete="email" aria-describedby="email-hint" />
             <small class="field__hint" id="email-hint">We'll email you a confirmation.</small>
           </label>
-          <label class="field">
-            <span>Care is for my…</span>
-            <select name="relationship">
+          <div class="field">
+            <label for="relationship">Care is for my…</label>
+            <select id="relationship" name="relationship" data-relationship>
               <option value="">Select one</option>
-              {relationships.map((r) => <option>{r}</option>)}
+              {relationships.map((r) => (
+                <option value={r.value} data-icon={r.icon} data-hint={r.hint}>{r.value}</option>
+              ))}
             </select>
-          </label>
+          </div>
         </div>
 
         <fieldset class="field checks-field">
@@ -87,7 +97,7 @@ const relationships = ["Mother", "Father", "Spouse / Partner", "Grandparent", "M
           <span data-submit-label>Send My Request</span>
         </button>
         <p class="form__status" role="status" aria-live="polite" data-status></p>
-        <p class="form__fine">By submitting, you agree to be contacted about care services. See our <a href="/privacy">Privacy Policy</a>.</p>
+        <p class="form__fine">By submitting, you agree to be contacted about care services. See our <a href="/privacy/">Privacy Policy</a>.</p>
       </div>
 
       <div class="form__success" data-success hidden tabindex="-1">
@@ -101,12 +111,46 @@ const relationships = ["Mother", "Father", "Spouse / Partner", "Grandparent", "M
 </section>
 
 <script>
+  import "tom-select/dist/css/tom-select.css";
   import { CARE_PLAN_EVENT } from "@/lib/events";
   import { planToMessage } from "@/lib/careFinder";
   import type { ContactResponse } from "@/lib/contact";
   import { site } from "@/lib/site";
 
   const form = document.querySelector<HTMLFormElement>("[data-contact-form]");
+
+  // Enhance the "Care is for my…" select. The native <select> stays in the form
+  // (Tom Select keeps it in sync), so it still works without JS or if this fails.
+  const relationship = form?.querySelector<HTMLSelectElement>("[data-relationship]");
+  if (relationship) {
+    type Rel = { value: string; text: string; icon?: string; hint?: string };
+    const esc = (str: string) => str.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const icon = (name?: string) =>
+      name ? `<span class="rel__icon"><svg class="ic" aria-hidden="true"><use href="#i-${esc(name)}"></use></svg></span>` : "";
+    const enhance = async () => {
+      const { default: TomSelect } = await import("tom-select");
+      new TomSelect(relationship, {
+        controlInput: null,
+        allowEmptyOption: false,
+        placeholder: "Select one",
+        maxOptions: null,
+        render: {
+          option: (d: Rel) =>
+            `<div class="rel">${icon(d.icon)}<span class="rel__text"><strong>${esc(d.text)}</strong>${d.hint ? `<small>${esc(d.hint)}</small>` : ""}</span></div>`,
+          item: (d: Rel) => `<div class="rel rel--item">${icon(d.icon)}<span>${esc(d.text)}</span></div>`,
+        },
+      });
+    };
+    // Load the library only when the form is getting close to the screen.
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        io.disconnect();
+        enhance().catch(() => {});
+      }
+    }, { rootMargin: "600px 0px" });
+    io.observe(form!);
+  }
+
   if (form) {
     const status = form.querySelector<HTMLElement>("[data-status]")!;
     const submit = form.querySelector<HTMLButtonElement>("[data-submit]")!;
@@ -215,6 +259,7 @@ const relationships = ["Mother", "Father", "Spouse / Partner", "Grandparent", "M
   .form__sub { color: var(--muted); margin: 6px 0 26px; font-size: 0.96rem; }
   .form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .field { display: grid; gap: 8px; margin: 0 0 18px; font-size: 0.92rem; font-weight: 600; color: var(--plum-900); min-width: 0; }
+  .field > label { cursor: default; }
   .field i { color: var(--gold-600); font-style: normal; }
   .field__hint { margin-top: -2px; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
   .field input, .field select, .field textarea {
@@ -224,6 +269,51 @@ const relationships = ["Mother", "Father", "Spouse / Partner", "Grandparent", "M
   .field textarea { resize: vertical; min-height: 110px; }
   .field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--orchid); background: #fff; box-shadow: 0 0 0 4px rgb(154 79 200 / 0.15); }
   .field :global(.is-invalid) { border-color: var(--danger); background: #fff7f3; }
+  /* ---- Tom Select ("Care is for my…") ---- */
+  .field :global(.ts-wrapper) { min-width: 0; }
+  .field :global(.ts-wrapper.single .ts-control) {
+    min-height: 54px; padding: 10px 44px 10px 12px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--lilac-50); box-shadow: none; font-size: 1rem; font-weight: 400; color: var(--ink); cursor: pointer; align-items: center;
+    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  }
+  .field :global(.ts-wrapper.single .ts-control::after) {
+    content: ""; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; margin-top: -7px; border: solid var(--plum-700);
+    border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.25s var(--ease), margin 0.25s var(--ease);
+  }
+  .field :global(.ts-wrapper.single.dropdown-active .ts-control::after) { transform: rotate(-135deg); margin-top: -2px; }
+  .field :global(.ts-wrapper:hover .ts-control) { border-color: var(--lilac-300); }
+  .field :global(.ts-wrapper.focus .ts-control),
+  .field :global(.ts-wrapper.dropdown-active .ts-control) {
+    border-color: var(--orchid); background: #fff; box-shadow: 0 0 0 4px rgb(154 79 200 / 0.15);
+  }
+  .field :global(.ts-control .item) { display: flex; align-items: center; }
+  .field :global(.ts-wrapper.has-items .ts-control > input) { display: none !important; }
+  /* No search input, so draw the placeholder ourselves. */
+  .field :global(.ts-wrapper:not(.has-items) .ts-control) { padding-left: 16px; }
+  .field :global(.ts-wrapper:not(.has-items) .ts-control::before) { content: "Select one"; color: var(--muted); }
+  .field :global(.ts-dropdown) {
+    left: auto; right: 0; width: max(100%, 300px);
+    margin-top: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 18px; background: #fff;
+    box-shadow: var(--shadow); z-index: 20; animation: rel-in 0.18s var(--ease);
+  }
+  .field :global(.ts-dropdown-content) { max-height: 340px; }
+  .field :global(.ts-dropdown .option) { padding: 8px 10px; border-radius: 12px; cursor: pointer; }
+  .field :global(.ts-dropdown .option.active) { background: var(--lilac-100); color: inherit; }
+  .field :global(.ts-dropdown .option.selected) { background: var(--lilac-50); }
+  .field :global(.ts-dropdown .option.selected .rel__icon) { background: var(--plum-700); color: #fff; }
+  .field :global(.rel) { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .field :global(.rel__icon) {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0;
+    background: var(--lilac-100); color: var(--brand); transition: background 0.2s, color 0.2s;
+  }
+  .field :global(.rel--item .rel__icon) { width: 30px; height: 30px; border-radius: 9px; }
+  .field :global(.rel__icon .ic) { width: 17px; height: 17px; }
+  .field :global(.rel__text) { display: grid; line-height: 1.3; min-width: 0; }
+  .field :global(.rel__text strong) { font-weight: 600; color: var(--plum-900); font-size: 0.95rem; }
+  .field :global(.rel__text small) { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+  @keyframes rel-in { from { opacity: 0; transform: translateY(-4px); } }
+  @media (prefers-reduced-motion: reduce) { .field :global(.ts-dropdown) { animation: none; } }
+
   .checks-field { border: 0; padding: 0; }
   .checks-field legend { margin-bottom: 10px; padding: 0; }
   .checks { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -14,7 +14,8 @@
   "dependencies": {
     "@astrojs/netlify": "^8.2.12",
     "@astrojs/sitemap": "^3.7.4",
-    "astro": "^7.4.9"
+    "astro": "^7.4.9",
+    "tom-select": "^2.7.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
