@@ -64,7 +64,10 @@ import { nav, site } from "@/lib/site";
     toggle?.setAttribute("aria-expanded", String(open));
     toggle?.setAttribute("aria-label", open ? "Close menu" : "Open menu");
     if (scrim) scrim.hidden = !open;
-    document.body.style.overflow = open ? "hidden" : "";
+    // Lock the page behind the drawer. It must be <html>: that is the element that
+    // scrolls here, and overflow on <body> would make it a scroll container, which
+    // breaks the sticky header and carries the close button off-screen.
+    document.documentElement.style.overflow = open ? "hidden" : "";
   };
   toggle?.addEventListener("click", () => setOpen(toggle.getAttribute("aria-expanded") !== "true"));
   scrim?.addEventListener("click", () => setOpen(false));
@@ -154,7 +157,7 @@ import { nav, site } from "@/lib/site";
   .nav-toggle[aria-expanded="true"] :global(.ic--close) { display: block; }
   /* Below the header (z-index 50): the open menu lives inside the header's stacking context,
      so an overlay above 50 would cover it and swallow every tap. Above the mobile call bar (45). */
-  .nav-scrim { position: fixed; inset: 0; background: rgb(28 10 43 / 0.45); z-index: 48; }
+  .nav-scrim { position: fixed; inset: 0; background: rgb(28 10 43 / 0.45); z-index: 48; touch-action: none; }
 
   @media (max-width: 1100px) {
     .nav__list a { padding: 10px; font-size: 0.93rem; }
@@ -172,7 +175,7 @@ import { nav, site } from "@/lib/site";
       position: fixed; inset: 0 0 0 auto; width: min(360px, 88vw); z-index: 60;
       background: #fff; padding: 100px 24px 32px; box-shadow: -30px 0 60px -20px rgb(28 10 43 / 0.35);
       transform: translateX(100%); visibility: hidden;
-      transition: transform 0.4s var(--ease), visibility 0s linear 0.4s; overflow-y: auto;
+      transition: transform 0.4s var(--ease), visibility 0s linear 0.4s; overflow-y: auto; overscroll-behavior: contain;
       display: flex; flex-direction: column; gap: 20px;
     }
     .nav.is-open { transform: none; visibility: visible; transition: transform 0.4s var(--ease); }
